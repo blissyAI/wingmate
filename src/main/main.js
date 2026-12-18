@@ -655,7 +655,10 @@ function registerIpc() {
     if (meeting) sysSeg.push(new Int16Array(buf));
   });
   ipcMain.on('audio:level', (_e, level) => send(bubbleWin, 'bubble:level', level));
-  ipcMain.on('audio:error', (_e, msg) => systemNote(`Microphone: ${msg}`));
+  ipcMain.on('audio:error', (_e, msg) => {
+    if (process.env.WINGMATE_DEMO_VIDEO) return; // recordings run on machines without a microphone
+    systemNote(`Microphone: ${msg}`);
+  });
 
   ipcMain.handle('wm:snapshot', () => {
     pushPanelSnapshot();
@@ -811,7 +814,35 @@ app.whenReady().then(async () => {
 
   if (process.env.WINGMATE_SNAPSHOT_DIR) runSnapshot(process.env.WINGMATE_SNAPSHOT_DIR);
   if (process.env.WINGMATE_DEMO_DIR) runDemo(process.env.WINGMATE_DEMO_DIR, process.env.WINGMATE_DEMO_PAGE);
+  if (process.env.WINGMATE_DEMO_VIDEO) runDemoVideo();
 });
+
+/** Dev aid: a timed walk-through meant to be screen-recorded. */
+async function runDemoVideo() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  chatLog.length = 0;
+  hints.length = 0;
+  setState({ talk: true }); // shown as listening; no microphone is opened in a recording
+  await wait(5000); // the dot trails the pointer
+  await chat("What's this error on my screen and how do I fix it?", { withScreen: true });
+  await wait(9000);
+  showPanel(); // what a right-click shows
+  await wait(7000);
+  panelWin.hide();
+  setQuiet(true);
+  await wait(2500);
+  await chat('Quick one: what port does Postgres use by default?', { withScreen: false });
+  await wait(5000);
+  settings.update({ meetingBrief: 'Pitching a call-center analytics dashboard. Price 4.5 lakh, live in 6 weeks. Data stays on their servers.' });
+  startMeeting();
+  await wait(2500);
+  meeting.add('Me', 'So this dashboard shows connect rates per agent and per campaign, updated every hour.');
+  meeting.add('Them', 'It looks good, but why is it four and a half lakh when our dialer already gives us reports for free?');
+  for (let i = 0; i < 120 && (meeting.busy || !hints.length); i++) await wait(500);
+  await wait(10000);
+  console.log('[demo] video done');
+  app.quit();
+}
 
 /**
  * Dev aid: a scripted walk-through on a real Claude connection. Opens a fake
