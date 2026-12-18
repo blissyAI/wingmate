@@ -38,7 +38,7 @@ fixPath();
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const PRELOAD = path.join(__dirname, '..', 'preload.js');
-const BUBBLE_SIZE = { width: 380, height: 180 };
+const BUBBLE_SIZE = { width: 380, height: 260 };
 const PANEL_SIZE = { width: 440, height: 620 };
 
 const SHORTCUTS = {
@@ -116,7 +116,7 @@ function createBubble() {
     skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   bubbleWin.setAlwaysOnTop(true, 'screen-saver');
   bubbleWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -148,7 +148,7 @@ function createPanel() {
     hasShadow: true,
     vibrancy: 'hud',
     visualEffectState: 'active',
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   panelWin.setAlwaysOnTop(true, 'floating');
   panelWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -810,7 +810,95 @@ app.whenReady().then(async () => {
   }
 
   if (process.env.WINGMATE_SNAPSHOT_DIR) runSnapshot(process.env.WINGMATE_SNAPSHOT_DIR);
+  if (process.env.WINGMATE_DEMO_DIR) runDemo(process.env.WINGMATE_DEMO_DIR, process.env.WINGMATE_DEMO_PAGE);
 });
+
+/**
+ * Dev aid: a scripted walk-through on a real Claude connection. Opens a fake
+ * desktop page, asks about the screen, runs a short meeting, and saves a
+ * full-screen PNG after each step (uses ImageMagick `import`, X11 only).
+ */
+async function runDemo(dir, page) {
+  const fs = require('fs');
+  const { execFileSync } = require('child_process');
+  fs.mkdirSync(dir, { recursive: true });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shot = (name) => {
+    if (process.env.WINGMATE_DEMO_DEBUG) console.log('[demo] bubble', JSON.stringify({ visible: bubbleWin.isVisible(), bounds: bubbleWin.getBounds(), opacity: bubbleWin.getOpacity(), cursor: screen.getCursorScreenPoint() }));
+    const out = path.join(dir, `${name}.png`);
+    execFileSync('import', ['-window', 'root', out]);
+    console.log(`[demo] saved ${name}.png`);
+    return out;
+  };
+  // Virtual X displays have no window manager to keep the bubble on top, so
+  // paint the bubble's own rendering onto the screenshot where it sits.
+  const shotWithBubble = async (name) => {
+    const out = shot(name);
+    if (process.env.WINGMATE_DEMO_DEBUG) {
+      const dom = await bubbleWin.webContents.executeJavaScript("JSON.stringify({hidden: document.getElementById('card').hidden, text: document.getElementById('text').textContent.slice(0,60), root: document.getElementById('root').className, w: innerWidth, h: innerHeight})");
+      console.log('[demo] card', JSON.stringify(bubbleCard && bubbleCard.text && bubbleCard.text.slice(0, 60)), dom);
+    }
+    const b = bubbleWin.getBounds();
+    const img = await bubbleWin.webContents.capturePage();
+    const tmp = path.join(dir, `.bubble-${name}.png`);
+    fs.writeFileSync(tmp, img.toPNG());
+    execFileSync('convert', [out, tmp, '-geometry', `+${b.x}+${b.y}`, '-composite', out]);
+    fs.rmSync(tmp);
+  };
+  const desk = new BrowserWindow({ ...screen.getPrimaryDisplay().bounds, frame: false, show: false });
+  await desk.loadFile(page);
+  desk.showInactive();
+  await wait(800);
+  // No window manager on a virtual X display: re-map the bubble so it stacks on top.
+  bubbleWin.hide();
+  bubbleWin.showInactive();
+  chatLog.length = 0;
+  await wait(1500);
+
+  // 1. Ask about the screen (real Claude call with a real screenshot).
+  await chat("What's this error on my screen and how do I fix it?", { withScreen: true });
+  await wait(800);
+  await shotWithBubble('1-ask-about-screen');
+
+  // 2. Right-click panel.
+  showPanel();
+  await wait(900);
+  shot('2-panel-chat');
+  panelWin.hide();
+
+  // 3. Keep quiet.
+  setQuiet(true);
+  await chat('Quick one: what port does Postgres use by default?', { withScreen: false });
+  await wait(600);
+  await shotWithBubble('3-quiet-mode');
+
+  // 4. Meeting mode with a fake conversation.
+  settings.update({
+    meetingBrief: 'Pitching a call-center analytics dashboard to a Toyota dealer group. Price 4.5 lakh, live in 6 weeks. Data stays on their servers.',
+  });
+  startMeeting();
+  await wait(500);
+  meeting.add('Me', 'So this dashboard shows connect rates per agent and per campaign, updated every hour.');
+  meeting.add('Them', 'It looks good, but why is it four and a half lakh when our dialer already gives us reports for free?');
+  for (let i = 0; i < 120 && (meeting.busy || !hints.length); i++) await wait(500);
+  await wait(800);
+  await shotWithBubble('4-meeting-hint');
+
+  showPanel();
+  await panelWin.webContents.executeJavaScript("document.querySelector('[data-tab=meeting]').click()");
+  await wait(900);
+  shot('5-panel-meeting');
+  await panelWin.webContents.executeJavaScript("document.querySelector('[data-tab=setup]').click()");
+  await wait(900);
+  shot('6-panel-setup');
+  panelWin.hide();
+
+  await stopMeeting();
+  const files = fs.readdirSync(meetingsDir()).filter((f) => f.endsWith('.md'));
+  if (files.length) fs.copyFileSync(path.join(meetingsDir(), files[files.length - 1]), path.join(dir, 'meeting-notes.md'));
+  console.log('[demo] done');
+  app.quit();
+}
 
 /** Dev aid: render the bubble and panel to PNGs, then quit. */
 async function runSnapshot(dir) {
