@@ -1,0 +1,65 @@
+{
+  "name": "wingmate",
+  "productName": "Wingmate",
+  "version": "0.1.0",
+  "description": "Your always-on wingmate: rides alongside your cursor, sees your screen, talks with you, and coaches you through meetings. Runs on your Claude subscription.",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "setup": "bash scripts/setup.sh",
+    "icons": "node scripts/make-icons.js",
+    "test": "node --test test/*.test.js",
+    "dist": "bash scripts/build-helper.sh && electron-builder --mac",
+    "dist:dir": "bash scripts/build-helper.sh && electron-builder --mac --dir"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.352",
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "app.wingmate.companion",
+    "productName": "Wingmate",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@anthropic-ai/claude-agent-sdk*/**",
+      "node_modules/uiohook-napi/**"
+    ],
+    "extraResources": [
+      {
+        "from": "native/bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "target": [
+        "dmg"
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSMicrophoneUsageDescription": "Wingmate listens so you can talk to it, and transcribes your side of meetings.",
+        "NSAudioCaptureUsageDescription": "Wingmate transcribes the other people in your meetings.",
+        "NSAppleEventsUsageDescription": "Wingmate uses the system voice to talk back to you."
+      }
+    }
+  }
+}
