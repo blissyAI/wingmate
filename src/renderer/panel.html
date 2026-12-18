@@ -1,0 +1,129 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <title>Wingmate</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="brand"><span id="orb" class="orb"></span><span>Wingmate</span></div>
+        <div id="status" class="status">Ready</div>
+        <button id="close" class="icon" title="Close (Esc)">✕</button>
+      </header>
+
+      <div class="toggles">
+        <button id="t-talk" class="toggle" title="⌘⇧Space">🎙 Talk</button>
+        <button id="t-quiet" class="toggle" title="⌘⇧K">🤫 Keep quiet</button>
+        <button id="t-meeting" class="toggle meet" title="⌘⇧M">● Meeting</button>
+      </div>
+
+      <nav class="tabs">
+        <button data-tab="now" class="active">Now</button>
+        <button data-tab="meeting">Meeting</button>
+        <button data-tab="setup">Setup <span id="setup-dot" class="dot" hidden></span></button>
+      </nav>
+
+      <section id="tab-now" class="tab active">
+        <div id="log" class="log"></div>
+        <form id="ask" class="ask">
+          <input id="ask-input" placeholder="Type to Wingmate…" autocomplete="off" />
+          <label class="chk" title="Attach a screenshot"><input id="ask-screen" type="checkbox" checked /> 🖥</label>
+          <button type="submit">Send</button>
+        </form>
+        <div class="row">
+          <button id="b-screen" class="ghost">What's on my screen?</button>
+          <button id="b-stop" class="ghost">Stop talking</button>
+          <button id="b-new" class="ghost">New chat</button>
+        </div>
+      </section>
+
+      <section id="tab-meeting" class="tab">
+        <div class="meet-head">
+          <button id="b-meeting" class="primary">Start meeting</button>
+          <button id="b-hint" class="ghost" title="⌘⇧H">Hint now</button>
+          <button id="b-file" class="ghost">Open notes</button>
+        </div>
+        <p class="note">Recording a meeting? Tell the other people first. In many places it's the law.</p>
+        <details id="brief-box">
+          <summary>Briefing (agenda, your numbers, what you want to defend)</summary>
+          <textarea id="brief" rows="4" placeholder="e.g. Pitching phase 2 at ₹4.5L. Timeline 6 weeks. Likely pushback: price, data security."></textarea>
+        </details>
+        <div id="hints" class="hints"><p class="empty">Hints appear here when someone asks you something.</p></div>
+        <h4>Live transcript</h4>
+        <div id="transcript" class="transcript"></div>
+      </section>
+
+      <section id="tab-setup" class="tab">
+        <div id="health" class="health"></div>
+
+        <h4>Claude</h4>
+        <label>Model
+          <select id="s-model">
+            <option value="claude-opus-5-5">Claude Opus 5.5 (best)</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (faster)</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest)</option>
+          </select>
+        </label>
+        <label>Thinking for chat
+          <select id="s-chatEffort">
+            <option value="low">Low (snappy)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <label class="inline"><input id="s-screenAware" type="checkbox" /> Look at my screen with every question</label>
+
+        <h4>Voice</h4>
+        <label>Wingmate's voice <select id="s-voice"><option value="">System default</option></select></label>
+        <label>Speaking speed <input id="s-speechRate" type="range" min="140" max="280" step="5" /></label>
+        <label>Conversation
+          <select id="s-conversationMode">
+            <option value="always">Answer everything I say</option>
+            <option value="wakeword">Only when I say "Wingmate…"</option>
+          </select>
+        </label>
+        <label>Microphone <select id="s-micDeviceId"><option value="">System default</option></select></label>
+        <label>Language
+          <select id="s-language">
+            <option value="en">English</option>
+            <option value="auto">Detect automatically</option>
+            <option value="ta">Tamil</option>
+            <option value="hi">Hindi</option>
+          </select>
+        </label>
+        <label class="inline"><input id="s-listenOnLaunch" type="checkbox" /> Start listening when Wingmate opens</label>
+
+        <h4>Meetings</h4>
+        <label class="inline"><input id="s-meetingSystemAudio" type="checkbox" /> Record the other people (call audio)</label>
+        <label>Call-audio device (only if the built-in helper is missing)
+          <select id="s-meetingSystemDeviceId"><option value="">None</option></select>
+        </label>
+        <label class="inline"><input id="s-meetingIncludeScreen" type="checkbox" /> Let hints see my screen</label>
+
+        <h4>Overlay</h4>
+        <label>Open this panel with
+          <select id="s-revealTrigger">
+            <option value="right-click">Right-click anywhere</option>
+            <option value="option-right-click">Option + right-click</option>
+            <option value="off">Shortcut only (⌘⇧J)</option>
+          </select>
+        </label>
+        <label>Trail behind the cursor <input id="s-followSmoothing" type="range" min="0.06" max="1" step="0.02" /></label>
+        <label class="inline"><input id="s-hideBubbleWhenIdle" type="checkbox" /> Hide the dot when nothing is happening</label>
+
+        <h4>Shortcuts</h4>
+        <ul id="shortcuts" class="shortcuts"></ul>
+
+        <div class="row">
+          <button id="b-test" class="ghost">Test Claude</button>
+          <button id="b-notes" class="ghost">Meeting notes folder</button>
+          <button id="b-quit" class="ghost danger">Quit</button>
+        </div>
+      </section>
+    </div>
+    <script src="panel.js"></script>
+  </body>
+</html>
