@@ -11,8 +11,49 @@ const COMMANDS = [
   ['meeting-stop', /\b(end|stop|finish|close) (the )?(meeting|recording)( mode)?\b/],
   ['meeting-start', /\b(start|begin|open) (the |a )?(meeting|recording)( mode)?\b/],
   ['new-chat', /\b(new (chat|conversation)|start over|clear (the )?(chat|conversation))\b/],
+  // Checked before the generic 'stop' below, so "stop acting"/"stop controlling" land here.
+  ['act-stop', /\b(stop (acting|controlling)|give me (back )?(the )?control|take your hands off|i'?ll? take (it|control) from here)\b/],
   ['stop', /^(ok(ay)? )?(stop|cancel|never ?mind|enough|that'?s enough)\b/],
 ];
+
+// Phrases that hand Claude the mouse and keyboard for one task. Whatever
+// follows the phrase (if anything) is the task itself.
+const ACT_PHRASE = /^(?:take control(?: and)?|take the wheel(?: and)?|go ahead and|can you go ahead and|do this for me[,:]?|do this[,:]?|act mode[,:]?)\s*(.*)$/i;
+
+/**
+ * If the utterance names the assistant and then an Act-mode trigger phrase,
+ * returns the task text after it (which may be ''), otherwise null.
+ *
+ * Unlike ordinary chat, which can answer anything it hears depending on
+ * `conversationMode`, handing over the mouse and keyboard always requires
+ * the wake word — "go ahead and..." on its own is never enough, so a stray
+ * remark that merely sounds like an instruction can't start a real task.
+ */
+function detectActTrigger(text, { assistantNames = [] } = {}) {
+  const raw = String(text || '').trim();
+  for (const name of assistantNames) {
+    const n = normalise(name);
+    if (!n) continue;
+    const wake = new RegExp(`^(?:hey |ok |okay )?${escapeRe(n)}\\b[,:]?\\s*`, 'i');
+    if (!wake.test(raw)) continue;
+    const rest = raw.replace(wake, '');
+    const m = rest.match(ACT_PHRASE);
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+
+const CONFIRM_YES = /^(yes|yeah|yep|yup|sure|go ahead|do it|confirm|approved?|okay,? do it)\b/i;
+const CONFIRM_NO = /^(no|nope|nah|cancel|don'?t|stop|hold on|wait)\b/i;
+
+/** @returns {true|false|null} the user's answer to a pending confirmation, or null if unclear. */
+function detectConfirmAnswer(text) {
+  const t = normalise(text);
+  if (!t || t.split(' ').length > 6) return null;
+  if (CONFIRM_YES.test(t)) return true;
+  if (CONFIRM_NO.test(t)) return false;
+  return null;
+}
 
 function normalise(text) {
   return String(text || '')
@@ -156,4 +197,6 @@ module.exports = {
   extractJson,
   normalise,
   wordCount,
+  detectActTrigger,
+  detectConfirmAnswer,
 };

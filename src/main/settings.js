@@ -31,6 +31,10 @@ const DEFAULTS = {
   chatSilenceMs: 800,
   meetingSilenceMs: 900,
 
+  // Act mode (lets Claude click, type and act on your screen for one task)
+  actEnabled: false, // off by default: turn on deliberately in Setup
+  actEffort: 'medium',
+
   // Meetings
   meetingsDir: '', // empty = ~/Documents/Wingmate/Meetings
   meetingBrief: '',
