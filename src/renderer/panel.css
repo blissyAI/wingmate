@@ -10,6 +10,7 @@
   --meet: #ff6b6b;
   --ok: #6fdc8c;
   --warn: #ffc56b;
+  --act: #ffb648;
 }
 
 * {
@@ -240,6 +241,30 @@ select:focus {
 .primary {
   background: color-mix(in srgb, var(--meet) 26%, transparent);
   border-color: color-mix(in srgb, var(--meet) 60%, transparent);
+  font-weight: 600;
+}
+
+.primary.act {
+  background: color-mix(in srgb, var(--act) 28%, transparent);
+  border-color: color-mix(in srgb, var(--act) 65%, transparent);
+}
+
+.act-confirm {
+  background: color-mix(in srgb, var(--act) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--act) 55%, var(--edge));
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.act-confirm[hidden] {
+  display: none;
+}
+
+.act-confirm p {
+  margin: 0;
   font-weight: 600;
 }
 
