@@ -28,6 +28,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build the call-audio helper
+      - name: Build the native helpers (call-audio, Act-mode control)
         run: |
-          if [ -f native/sysaudio/main.swift ]; then bash scripts/build-helper.sh; else echo "no helper yet"; fi
+          if [ -f native/sysaudio/main.swift ] || [ -f native/control/main.swift ]; then bash scripts/build-helper.sh; else echo "no helper yet"; fi
