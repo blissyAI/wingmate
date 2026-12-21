@@ -9,6 +9,7 @@ Each unchecked line is one pull request. They are roughly in priority order.
 - [x] Meeting copilot: question spotting, answer and defence hints, notes and summary
 - [x] Native call-audio recorder (ScreenCaptureKit)
 - [x] Cursor-following bubble, right-click panel, menu-bar icon, global shortcuts
+- [x] Act mode: Claude can take the mouse and keyboard for one task (screenshot/click/type/scroll/key tools, native CGEvent helper), gated by a confirm-before-anything-risky safety check, off by default, instant panic-stop
 
 ## Conversation
 - [ ] Push-to-talk: hold a key (e.g. Fn or Right ⌥) to speak, release to send
@@ -39,6 +40,15 @@ Each unchecked line is one pull request. They are roughly in priority order.
 - [ ] Hint history navigation in the bubble (⌥← / ⌥→)
 - [ ] Teleprompter mode: hints rendered as large, glanceable text near the camera
 - [ ] Recording-consent reminder spoken privately at meeting start (configurable)
+
+## Act mode
+- [ ] On-screen crosshair/highlight at the point Wingmate is about to click, so you can watch it coming before it lands
+- [ ] Multi-display support (right now Act mode only sees and acts on the display under the cursor)
+- [ ] Per-app allow/block list ("never act inside Keychain Access, Banking, 1Password")
+- [ ] "Undo last action" where feasible (⌘Z pass-through) after a step
+- [ ] Drag-and-drop between windows as one tool call instead of a raw drag
+- [ ] Longer, resumable tasks: let Act mode ask a clarifying question mid-task and continue from the answer
+- [ ] Record a short screen capture of each Act-mode task for your own review afterwards
 
 ## Overlay and UI
 - [ ] Bubble pin: keep the card visible until dismissed
