@@ -2,7 +2,7 @@
   "name": "wingmate",
   "productName": "Wingmate",
   "version": "0.1.0",
-  "description": "Your always-on wingmate: rides alongside your cursor, sees your screen, talks with you, and coaches you through meetings. Runs on your Claude subscription.",
+  "description": "Your always-on wingmate: rides alongside your cursor, sees your screen, talks with you, coaches you through meetings, and can take the wheel to click and type for you. Runs on your Claude subscription.",
   "main": "src/main/main.js",
   "private": true,
   "scripts": {
@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.352",
-    "uiohook-napi": "^1.5.5"
+    "uiohook-napi": "^1.5.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "electron": "^45.8.2",
