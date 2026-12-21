@@ -48,6 +48,31 @@ $('ask').addEventListener('submit', (e) => {
   act('ask', { text, withScreen: $('ask-screen').checked });
 });
 
+// ---------- act mode
+
+$('act-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('act-input').value.trim();
+  if (!text) return;
+  $('act-input').value = '';
+  act('act', { text });
+});
+$('act-stop').onclick = () => act('act-stop');
+$('act-confirm-yes').onclick = () => act('act-confirm', { approved: true });
+$('act-confirm-no').onclick = () => act('act-confirm', { approved: false });
+
+function addActLine(text) {
+  const div = document.createElement('div');
+  div.className = 'msg system';
+  div.textContent = text;
+  const log = $('act-log');
+  const empty = log.querySelector('.empty');
+  if (empty) empty.remove();
+  log.appendChild(div);
+  while (log.children.length > 200) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
 // ---------- state
 
 function renderState(s) {
@@ -57,8 +82,19 @@ function renderState(s) {
   $('t-meeting').classList.toggle('on', s.meeting);
   $('b-meeting').textContent = s.meeting ? 'End meeting & write notes' : 'Start meeting';
   $('b-file').disabled = !s.meetingFile;
+
+  $('act-dot').hidden = !s.pendingConfirm;
+  if (s.pendingConfirm) {
+    $('act-confirm').hidden = false;
+    $('act-confirm-text').textContent = `Should I go ahead and ${s.pendingConfirm.reason}?`;
+  } else {
+    $('act-confirm').hidden = true;
+  }
+
   let status = 'Ready';
-  if (s.thinking) status = 'Thinking…';
+  if (s.pendingConfirm) status = 'Waiting for you to confirm…';
+  else if (s.acting) status = 'Acting…';
+  else if (s.thinking) status = 'Thinking…';
   else if (s.speaking) status = 'Talking';
   else if (s.hearing) status = 'Hearing you…';
   else if (s.meeting) status = 'In a meeting (quiet)';
@@ -225,6 +261,13 @@ function renderHealth(h) {
       'Run `npm run setup` (needs the Xcode command line tools). Without it only your microphone is recorded in meetings.',
     ),
   );
+  items.push(
+    check(
+      h.controlHelper,
+      h.controlHelper ? 'Act-mode control helper installed' : 'Act-mode control helper not built',
+      'Run `npm run setup` (needs the Xcode command line tools). Without it, Act mode cannot click or type for you.',
+    ),
+  );
   box.replaceChildren(...items);
   const bad = items.some((i) => i.classList.contains('bad'));
   $('setup-dot').hidden = !bad;
@@ -234,6 +277,8 @@ const FIELDS = [
   'model',
   'chatEffort',
   'screenAware',
+  'actEnabled',
+  'actEffort',
   'voice',
   'speechRate',
   'conversationMode',
@@ -328,5 +373,8 @@ api.on('wm:log', addLog);
 api.on('wm:hint', (h) => addHint(h, true));
 api.on('wm:line', addLine);
 api.on('wm:health', renderHealth);
+api.on('wm:act-step', (s) => addActLine(s.text));
+api.on('wm:act-confirm-request', (req) => addActLine(`Asking: should I ${req.reason}?`));
+api.on('wm:act-confirm-resolved', (res) => addActLine(res.approved ? 'Confirmed — going ahead.' : "Declined — won't do that."));
 
 api.invoke('wm:snapshot');

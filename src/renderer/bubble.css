@@ -9,6 +9,8 @@
   --think: #a58bff;
   --speak: #6fdc8c;
   --meet: #ff6b6b;
+  --act: #ffb648;
+  --confirm: #ffd23f;
 }
 
 * {
@@ -97,6 +99,12 @@ body {
 .mode-meeting {
   --c: var(--meet);
 }
+.mode-acting {
+  --c: var(--act);
+}
+.mode-confirm {
+  --c: var(--confirm);
+}
 
 .mode-thinking .ring {
   border-top-color: var(--think);
@@ -106,6 +114,18 @@ body {
 
 .mode-meeting .orb {
   animation: rec 1.6s ease-in-out infinite;
+}
+
+.mode-acting .ring {
+  border-top-color: var(--act);
+  border-right-color: color-mix(in srgb, var(--act) 40%, transparent);
+  animation: spin 1.3s linear infinite;
+}
+
+/* Waiting on a yes/no from the user: the most attention-grabbing state, since
+   Act mode is paused mid-task until this is answered. */
+.mode-confirm .orb {
+  animation: confirm-pulse 0.85s ease-in-out infinite;
 }
 
 .mode-speaking .orb {
@@ -131,6 +151,12 @@ body {
 @keyframes talk {
   to {
     transform: scale(1.25);
+  }
+}
+
+@keyframes confirm-pulse {
+  50% {
+    transform: scale(1.3);
   }
 }
 
@@ -190,6 +216,24 @@ body {
 
 .kind-system .text {
   color: var(--ink-dim);
+}
+
+.kind-acting .text {
+  font-weight: 560;
+}
+
+.kind-acting .sub::before {
+  content: 'Acting  ';
+  color: var(--act);
+  font-weight: 700;
+}
+
+.kind-confirm .text {
+  font-weight: 700;
+}
+
+.kind-confirm {
+  border-color: color-mix(in srgb, var(--confirm) 55%, var(--edge));
 }
 
 .points {

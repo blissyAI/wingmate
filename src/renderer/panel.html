@@ -23,6 +23,7 @@
       <nav class="tabs">
         <button data-tab="now" class="active">Now</button>
         <button data-tab="meeting">Meeting</button>
+        <button data-tab="act">Act <span id="act-dot" class="dot" hidden></span></button>
         <button data-tab="setup">Setup <span id="setup-dot" class="dot" hidden></span></button>
       </nav>
 
@@ -56,6 +57,25 @@
         <div id="transcript" class="transcript"></div>
       </section>
 
+      <section id="tab-act" class="tab">
+        <div id="act-confirm" class="act-confirm" hidden>
+          <p id="act-confirm-text"></p>
+          <div class="row">
+            <button id="act-confirm-yes" class="primary act">Yes, go ahead</button>
+            <button id="act-confirm-no" class="ghost">No, don't</button>
+          </div>
+        </div>
+        <form id="act-form" class="ask">
+          <input id="act-input" placeholder="Take control and… (e.g. open Safari and search for pizza)" autocomplete="off" />
+          <button type="submit">Go</button>
+        </form>
+        <p class="note">Or just say it out loud: "take control and…". Say "stop", or press ⌘⇧⎋, to take the mouse and keyboard back instantly.</p>
+        <div id="act-log" class="log"><p class="empty">Act mode is off by default. Turn it on in Setup, then say "take control and…" or type a task above.</p></div>
+        <div class="row">
+          <button id="act-stop" class="ghost danger">Stop acting now</button>
+        </div>
+      </section>
+
       <section id="tab-setup" class="tab">
         <div id="health" class="health"></div>
 
@@ -75,6 +95,17 @@
           </select>
         </label>
         <label class="inline"><input id="s-screenAware" type="checkbox" /> Look at my screen with every question</label>
+
+        <h4>Act mode</h4>
+        <label class="inline"><input id="s-actEnabled" type="checkbox" /> Let Wingmate click and type on my screen when I say "take control and…"</label>
+        <label>Thinking for Act mode
+          <select id="s-actEffort">
+            <option value="low">Low (snappy)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <p class="note">Off by default. Even when it's on, anything that looks like a payment, a deletion, sending something, or signing out still pauses and asks you first.</p>
 
         <h4>Voice</h4>
         <label>Wingmate's voice <select id="s-voice"><option value="">System default</option></select></label>
