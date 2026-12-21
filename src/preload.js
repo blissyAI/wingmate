@@ -15,6 +15,9 @@ const LISTEN = new Set([
   'wm:line',
   'wm:hint',
   'wm:health',
+  'wm:act-step',
+  'wm:act-confirm-request',
+  'wm:act-confirm-resolved',
 ]);
 
 contextBridge.exposeInMainWorld('wm', {

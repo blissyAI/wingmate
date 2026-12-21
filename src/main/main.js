@@ -23,11 +23,13 @@ const { Segmenter } = require('./vad');
 const { Transcriber } = require('./stt');
 const { Speaker } = require('./tts');
 const { ClaudeSession } = require('./brain');
-const { captureScreen } = require('./screen');
+const { ActSession } = require('./agent');
+const { captureScreen, captureScreenWithSize } = require('./screen');
 const { Meeting, COPILOT_PROMPT } = require('./meeting');
 const { SystemAudio, defaultHelperPath } = require('./sysaudio');
+const { Controller, defaultHelperPath: defaultControlHelperPath } = require('./control');
 const { CursorFollower, RevealTrigger } = require('./cursor');
-const { detectCommand, stripWakeWord, takeSentences } = require('./intent');
+const { detectCommand, stripWakeWord, takeSentences, detectActTrigger, detectConfirmAnswer } = require('./intent');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -49,6 +51,7 @@ const SHORTCUTS = {
   'CommandOrControl+Shift+A': ['Ask about my screen', () => askAboutScreen()],
   'CommandOrControl+Shift+H': ['Meeting hint now', () => meeting && meeting.requestHint('manual')],
   'CommandOrControl+Shift+.': ['Stop talking', () => stopTalking()],
+  'CommandOrControl+Shift+Escape': ['Stop acting now', () => stopActing()],
 };
 
 const CHAT_PROMPT = () => `You are Wingmate, a voice companion that lives next to the user's mouse pointer on their Mac and is always with them.
@@ -59,7 +62,7 @@ How you work:
 - Your reply is read aloud by a text-to-speech voice (unless the message says quiet mode, in which case it is shown in a small bubble). So: answer in 1-3 short, natural, spoken sentences. No markdown, no bullet lists, no headings, no emoji, no URLs. Use a list only if the user asks for steps, and then keep each step short.
 - Be warm, direct and casual, like a sharp colleague sitting beside them. Do not start with filler like "Great question".
 - If they are in a meeting, a transcript excerpt is included: help them respond to what is being discussed.
-- You cannot click, type or change anything on their computer. Tell them what to do instead.
+- You cannot click, type or change anything on their computer right now. Tell them what to do instead — unless they say something like "take control and ...", which switches you into Act mode for that one task, where you briefly can.
 - The user's machine: ${os.type()} ${os.release()}. User's locale time is given with each message.`;
 
 // ---------------------------------------------------------------------------
@@ -72,6 +75,8 @@ let chatSession;
 let sysAudio;
 let meeting = null;
 let meetingSession = null;
+let controller;
+let actSession = null;
 let bubbleWin;
 let panelWin;
 let audioWin;
@@ -93,6 +98,8 @@ const state = {
   speaking: false,
   hearing: false,
   meetingFile: '',
+  acting: false,
+  pendingConfirm: null, // { id, tool, input, reason } while Act mode waits on the user
 };
 const chatLog = []; // { role: 'me'|'wingmate'|'system', text, at }
 const hints = [];
@@ -201,6 +208,8 @@ function togglePanel() {
 let bubbleCard = null; // { text, sub, kind }
 
 function bubbleMode() {
+  if (state.pendingConfirm) return 'confirm';
+  if (state.acting) return 'acting';
   if (state.thinking) return 'thinking';
   if (state.speaking) return 'speaking';
   if (state.hearing) return 'hearing';
@@ -267,6 +276,7 @@ function healthSnapshot() {
     claude: health.claude,
     whisper: transcriber.status(),
     systemAudioHelper: sysAudio.available(),
+    controlHelper: controller.available(),
     permissions: {
       microphone: perm('microphone'),
       screen: perm('screen'),
@@ -341,10 +351,44 @@ async function onSystemSegment(seg) {
 
 function handleHeard(text) {
   const names = settings.get('assistantNames');
+
+  if (state.pendingConfirm) {
+    // A microphone hears whoever is in the room, on a call, or playing from
+    // a speaker — not just the device's owner. A risky Act-mode step must
+    // not go ahead on a bare spoken "yes", so voice can only ever decline
+    // here; approving requires the panel's Yes button (answerActConfirm via
+    // the 'act-confirm' IPC action), which at least means a person is
+    // driving the mouse and keyboard, not just a voice near the mic.
+    const answer = detectConfirmAnswer(text);
+    if (answer === false) {
+      log('me', text);
+      answerActConfirm(false);
+    } else if (answer === true) {
+      systemNote("A spoken yes isn't enough for that — approve it from the panel's Yes button.");
+    }
+    return;
+  }
+
   const cmd = detectCommand(text, { assistantNames: names });
   if (cmd) {
     log('me', text);
     runCommand(cmd);
+    return;
+  }
+
+  // Mid-task: only the confirmation and the commands above (notably "stop")
+  // get through. Ordinary speech is not taken as a new instruction, so an
+  // aside to someone else in the room can't hijack an in-progress action.
+  if (state.acting) return;
+
+  // Unlike ordinary chat, Act mode hands over the mouse and keyboard, so it
+  // always requires the wake word — never just "go ahead and..." on its own
+  // — regardless of the conversationMode setting.
+  const actText = detectActTrigger(text, { assistantNames: names });
+  if (actText !== null) {
+    log('me', text);
+    if (actText) startAct(actText);
+    else systemNote('Tell me what to do and I\'ll take it from there, e.g. "Wingmate, take control and open Safari".');
     return;
   }
 
@@ -382,6 +426,9 @@ function runCommand(cmd) {
     case 'new-chat':
       newChat();
       break;
+    case 'act-stop':
+      stopActing();
+      break;
     case 'stop':
       stopTalking();
       break;
@@ -404,6 +451,95 @@ async function grabScreen() {
       if (bubbleWin && !bubbleWin.isDestroyed()) bubbleWin.setOpacity(1);
     },
   });
+}
+
+async function grabScreenForAct() {
+  return captureScreenWithSize({
+    beforeCapture: async () => {
+      if (bubbleWin && !bubbleWin.isDestroyed()) bubbleWin.setOpacity(0);
+      await new Promise((r) => setTimeout(r, 60));
+    },
+    afterCapture: async () => {
+      if (bubbleWin && !bubbleWin.isDestroyed()) bubbleWin.setOpacity(1);
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Act mode: Claude briefly gets the mouse and keyboard for one task.
+
+function ensureActSession() {
+  if (actSession) return actSession;
+  actSession = new ActSession({
+    settings,
+    workDir: path.join(app.getPath('userData'), 'claude'),
+    controller,
+    captureScreenWithSize: grabScreenForAct,
+  });
+  actSession.on('step', (step) => {
+    const words = { screenshot: 'Looking at the screen', move_mouse: 'Moving the mouse', click: 'Clicking', double_click: 'Double-clicking', right_click: 'Right-clicking', drag: 'Dragging', scroll: 'Scrolling', type_text: 'Typing', key: 'Pressing a key', wait: 'Waiting a moment' };
+    const text = (words[step.tool] || step.tool) + (step.input && step.input.label ? `: ${step.input.label}` : '');
+    showCard({ text, kind: 'acting' }, 0);
+    send(panelWin, 'wm:act-step', { ...step, text, at: new Date().toISOString() });
+  });
+  actSession.on('confirm-request', (req) => onActConfirmRequest(req));
+  actSession.on('confirm-resolved', (res) => {
+    send(panelWin, 'wm:act-confirm-resolved', res);
+  });
+  actSession.on('auth-error', (m) => markClaude('error', `Not signed in: ${m}`));
+  actSession.on('error', (err) => systemNote(`Act mode: ${err.message}`));
+  return actSession;
+}
+
+async function startAct(taskText) {
+  if (!settings.get('actEnabled')) {
+    systemNote("Act mode is off. Turn it on in the panel's Setup tab before I can click or type for you.");
+    return;
+  }
+  if (!controller.available()) {
+    systemNote('Control helper not built. Run "npm run setup" in the Wingmate folder, then restart Wingmate.');
+    return;
+  }
+  speaker.stop();
+  const session = ensureActSession();
+  setState({ acting: true, pendingConfirm: null });
+  showCard({ text: 'Taking control…', sub: taskText, kind: 'acting' }, 0);
+  try {
+    const summary = await session.task(taskText);
+    log('wingmate', summary || '(Task finished with no summary.)');
+    showCard({ text: summary || 'Done.', kind: 'acting-done' }, 10000);
+  } catch (err) {
+    const msg = err.message === 'Act session reset' ? 'Stopped.' : `Act mode error: ${err.message}`;
+    systemNote(msg);
+  } finally {
+    setState({ acting: false, pendingConfirm: null });
+  }
+}
+
+/** Panic button: deny whatever Act mode is waiting on and interrupt it now. */
+function stopActing() {
+  if (!actSession) {
+    systemNote("I wasn't controlling anything.");
+    return;
+  }
+  actSession.stop();
+  setState({ pendingConfirm: null });
+  systemNote('Stopped. You have the mouse and keyboard back.');
+}
+
+function onActConfirmRequest(req) {
+  setState({ pendingConfirm: req });
+  const line = `Should I go ahead and ${req.reason}? Open the panel and say yes there, or just say no to cancel.`;
+  showCard({ text: line, kind: 'confirm' }, 0);
+  if (!state.quiet) speaker.enqueue(line);
+  send(panelWin, 'wm:act-confirm-request', req);
+}
+
+function answerActConfirm(approved) {
+  if (!state.pendingConfirm || !actSession) return;
+  actSession.answerConfirm(state.pendingConfirm.id, approved);
+  setState({ pendingConfirm: null });
+  showCard({ text: approved ? 'Got it, going ahead.' : "Okay, I won't do that.", kind: 'system' }, 2500);
 }
 
 function chat(text, { withScreen = settings.get('screenAware'), fromVoice = false } = {}) {
@@ -484,6 +620,7 @@ function newChat() {
 function stopTalking() {
   speaker.stop();
   chatSession.interrupt();
+  if (state.acting) stopActing();
 }
 
 async function testClaude() {
@@ -622,12 +759,14 @@ function trayIcon() {
 
 function updateTray() {
   if (!tray) return;
+  const titleSuffix = state.acting ? ' - acting' : state.meeting ? ' - in a meeting' : '';
   const menu = Menu.buildFromTemplate([
-    { label: state.meeting ? 'Wingmate - in a meeting' : 'Wingmate', enabled: false },
+    { label: `Wingmate${titleSuffix}`, enabled: false },
     { type: 'separator' },
     { label: 'Talk', type: 'checkbox', checked: state.talk, accelerator: 'CommandOrControl+Shift+Space', click: toggleTalk },
     { label: 'Keep quiet', type: 'checkbox', checked: state.quiet, accelerator: 'CommandOrControl+Shift+K', click: toggleQuiet },
     { label: state.meeting ? 'End meeting and write notes' : 'Start meeting mode', accelerator: 'CommandOrControl+Shift+M', click: toggleMeeting },
+    ...(state.acting ? [{ label: 'Stop acting now', accelerator: 'CommandOrControl+Shift+Escape', click: stopActing }] : []),
     { type: 'separator' },
     { label: 'Ask about my screen', accelerator: 'CommandOrControl+Shift+A', click: askAboutScreen },
     { label: 'Open panel', accelerator: 'CommandOrControl+Shift+J', click: showPanel },
@@ -637,7 +776,7 @@ function updateTray() {
     { label: 'Quit Wingmate', role: 'quit' },
   ]);
   tray.setContextMenu(menu);
-  tray.setToolTip(`Wingmate${state.talk ? ' - listening' : ''}${state.quiet ? ' - quiet' : ''}`);
+  tray.setToolTip(`Wingmate${state.talk ? ' - listening' : ''}${state.quiet ? ' - quiet' : ''}${state.acting ? ' - acting' : ''}`);
 }
 
 function openNotes() {
@@ -697,6 +836,15 @@ function registerIpc() {
       case 'stop':
         stopTalking();
         break;
+      case 'act':
+        if (a.text && a.text.trim()) startAct(a.text.trim());
+        break;
+      case 'act-stop':
+        stopActing();
+        break;
+      case 'act-confirm':
+        answerActConfirm(Boolean(a.approved));
+        break;
       case 'test-claude':
         await testClaude();
         break;
@@ -742,6 +890,9 @@ app.whenReady().then(async () => {
   });
   sysAudio.on('error', (err) => systemNote(err.message));
 
+  controller = new Controller({ helperPath: defaultControlHelperPath(app) });
+  controller.on('error', (err) => systemNote(`Act mode: ${err.message}`, { card: false }));
+
   chatSession = new ClaudeSession({
     name: 'chat',
     systemPrompt: CHAT_PROMPT,
@@ -756,6 +907,8 @@ app.whenReady().then(async () => {
 
   settings.on('change', (changed) => {
     if ('model' in changed || 'chatEffort' in changed || 'claudePath' in changed || 'allowApiKey' in changed) chatSession.reset();
+    if (actSession && ('model' in changed || 'actEffort' in changed || 'claudePath' in changed || 'allowApiKey' in changed)) actSession.reset();
+    if ('actEnabled' in changed && !changed.actEnabled && state.acting) stopActing();
     if ('micDeviceId' in changed || 'meetingSystemDeviceId' in changed) syncAudio();
     if ('chatSilenceMs' in changed && !state.meeting) micSeg.setSilenceMs(changed.chatSilenceMs);
     if ('revealTrigger' in changed) {
@@ -959,5 +1112,7 @@ app.on('will-quit', () => {
   if (follower) follower.stop();
   if (chatSession) chatSession.reset();
   if (meetingSession) meetingSession.reset();
+  if (actSession) actSession.reset();
+  if (controller) controller.stop();
   if (transcriber) transcriber.dispose();
 });
