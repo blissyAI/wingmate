@@ -2,7 +2,7 @@
 # One-time setup for Wingmate on a Mac.
 #   - whisper.cpp for on-device speech recognition
 #   - a speech model
-#   - the native call-audio recorder
+#   - the native call-audio recorder and Act-mode controller
 #   - checks that Claude Code is signed in to your Claude account
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,7 +41,7 @@ else
   mv "$MODELS_DIR/$MODEL.part" "$MODELS_DIR/$MODEL"
 fi
 
-say_step "Building the call-audio recorder"
+say_step "Building the call-audio recorder and Act-mode controller"
 if ! xcode-select -p >/dev/null 2>&1; then
   echo "Installing the Xcode command line tools (a window will open)..."
   xcode-select --install || true
